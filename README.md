@@ -22,7 +22,7 @@ scheda-arrampicata/
 ├── icons/                 icone PNG (192, 512, maskable) + genera-icona.ps1 che le disegna
 ├── tests/
 │   ├── index.html         esegue i test nel browser
-│   └── logic.test.js      74 unit test (timer, sessioni A/B, repeaters, progressione, scarico, migrazione, export)
+│   └── logic.test.js      78 unit test (timer, sessioni A/B, repeaters, workout, progressione, scarico, migrazione, export)
 └── serve.ps1              piccolo server locale per provare l'app sul PC
 ```
 
@@ -31,8 +31,8 @@ scheda-arrampicata/
 All'avvio si sceglie tra **Sessione A** e **Sessione B**. L'app evidenzia come
 *consigliata* quella non fatta l'ultima volta (alternanza A/B; scarico e
 sessioni non classificate non contano), ma si può sempre scegliere l'altra.
-Riscaldamento e corpo libero sono uguali in entrambe; cambiano hangboard e
-boulder.
+Il riscaldamento è uguale in entrambe; cambiano hangboard, boulder e workout
+finale.
 
 | | Sessione A – Limite | Sessione B – Volume |
 |---|---|---|
@@ -42,6 +42,7 @@ boulder.
 | Registrazione | per ogni progetto: tentativi, esito (chiuso / sezioni chiuse / non chiuso), stile, note | contatore "+1 chiuso" / "+1 non chiuso" con livello 3 / 4 / 5 a un tocco, "annulla ultimo" |
 | Recupero | 3 min tra tentativi: parte toccando "Tentativo fatto" | 90 s tra blocchi: parte a ogni +1 |
 | Promemoria | "Smetti quando i tentativi peggiorano invece di migliorare" | "Se cadi per stanchezza e non per difficoltà, scendi a livello 3" |
+| Workout finale (3 giri, 90 s tra i giri) | trazioni 5–8 → hollow body 20–30 s → piegamenti 10–15 → affondi laterali 8–10/lato | dips alle parallele o al box 6–10 → ab roller 6–10 → rematore inverso agli anelli 8–12 → squat 12–15 |
 
 I **livelli** sono quelli della scala della palestra (1–7): livello volume
 (default 4) e livello progetto (default 5) si aggiornano in Impostazioni quando
@@ -68,9 +69,11 @@ senza hangboard, con boulder facile.
      ripetizioni tenute.
 4. **Boulder**: al limite (A) o a volume (B), con timer della fase e timer di
    recupero separato.
-5. **Corpo libero**: 3 giri × 4 esercizi (trazioni → addominali → piegamenti →
-   affondi), valori precompilati dalla sessione
-   precedente, cronometro per l'hollow body, recupero tra i giri.
+5. **Workout finale (corpo libero)**: 3 giri × 4 esercizi, diversi tra A e B
+   (vedi tabella), con un consiglio di esecuzione per gli esercizi della B.
+   Valori precompilati dall'ultima sessione in cui si è fatto quell'esercizio,
+   cronometro per l'hollow body, recupero tra i giri. Scarico e sessioni non
+   classificate usano il workout della A.
 6. **Riepilogo** e salvataggio.
 
 ## Storico

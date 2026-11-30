@@ -586,17 +586,17 @@ test('alternanza dopo la migrazione: parte da A', () => {
 });
 
 // ============================ ORDINE CORPO LIBERO ============================
-test('corpo libero: ordine trazioni → addominali → piegamenti → affondi', () => {
+test('corpo libero A: ordine trazioni → addominali → piegamenti → affondi', () => {
   eq(L.BW_EXERCISES.map(e => e.id), ['pullup', 'hollow', 'pushup', 'lunge']);
-  const s = L.newSession(L.initialState(T0), T0, { type: 'B' });
+  const s = L.newSession(L.initialState(T0), T0, { type: 'A' });
   s.bodyweight.rounds.forEach(r => eq(r.map(e => e.id), ['pullup', 'hollow', 'pushup', 'lunge']));
-  const steps = L.buildSteps(L.defaultSettings(), { type: 'B' }).filter(x => x.kind === 'bw' && x.round === 0);
+  const steps = L.buildSteps(L.defaultSettings(), { type: 'A' }).filter(x => x.kind === 'bw' && x.round === 0);
   eq(steps.map(x => L.BW_EXERCISES[x.exIndex].id), ['pullup', 'hollow', 'pushup', 'lunge']);
 });
 
 test('corpo libero: precompilazione corretta da una sessione col vecchio ordine', () => {
   let st = L.initialState(T0);
-  const old = L.newSession(st, T0);
+  const old = L.newSession(st, T0, { type: 'A' });
   // vecchio ordine: trazioni, piegamenti, hollow, affondi
   old.bodyweight.rounds = [[
     { id: 'pullup', value: 7, loadKg: 0, done: true },
@@ -605,7 +605,7 @@ test('corpo libero: precompilazione corretta da una sessione col vecchio ordine'
     { id: 'lunge', value: 9, loadKg: 0, done: true },
   ]];
   st = withSessions(st, [old]);
-  const next = L.newSession(st, T0 + L.DAY);
+  const next = L.newSession(st, T0 + L.DAY, { type: 'A' });
   eq(next.bodyweight.rounds[0].map(e => [e.id, e.value]), [['pullup', 7], ['hollow', 28], ['pushup', 14], ['lunge', 9]]);
   eq(L.bwTotal(old, 'pushup'), 14, 'totali per id');
 });
@@ -827,6 +827,53 @@ test('migrazione v2 -> v3: idempotente e sessione in corso compatibile', () => {
   eq(L.normalizeState(JSON.parse(JSON.stringify(once)), T0), once);
   const run = L.migrateRun({ session: v2Data().sessions[2], steps: [], idx: 2 });
   eq(run.session.hang.protocol, 'max');
+});
+
+// ============================ WORKOUT FINALE B ============================
+test('workout B: dips → ab roller → rematore anelli → squat, 3 giri come la A', () => {
+  const ids = ['dips', 'abroller', 'ringrow', 'squat'];
+  eq(L.BW_EXERCISES_B.map(e => e.id), ids);
+  const s = L.newSession(L.initialState(T0), T0, { type: 'B' });
+  eq(s.bodyweight.rounds.length, 3);
+  s.bodyweight.rounds.forEach(r => eq(r.map(e => e.id), ids));
+  eq(s.bodyweight.rounds[0].map(e => e.value), [6, 6, 8, 12], 'si parte dal minimo di ogni esercizio');
+  const steps = L.buildSteps(L.defaultSettings(), { type: 'B' });
+  eq(steps.filter(x => x.kind === 'bw').length, 12, '3 giri × 4 esercizi');
+  eq(steps.filter(x => x.kind === 'bwRest').map(x => x.durationMs), [90000, 90000], 'stesso recupero della A');
+  eq(steps.filter(x => x.kind === 'bw' && x.round === 0).map(x => L.bwExercisesFor('B')[x.exIndex].id), ids);
+});
+
+test('workout: scarico e sessioni non classificate restano col workout della A', () => {
+  eq(L.newSession(L.initialState(T0), T0, { type: 'S' }).bodyweight.rounds[0].map(e => e.id), ['pullup', 'hollow', 'pushup', 'lunge']);
+  eq(L.bwExercisesFor('U').map(e => e.id), ['pullup', 'hollow', 'pushup', 'lunge']);
+});
+
+test('workout: precompilazione separata per A e B', () => {
+  let st = L.initialState(T0);
+  const a = L.newSession(st, T0, { type: 'A' });
+  a.bodyweight.rounds[0][0] = { id: 'pullup', value: 8, loadKg: 0, done: true };
+  const b = L.newSession(st, T0 + L.DAY, { type: 'B' });
+  b.bodyweight.rounds[0][0] = { id: 'dips', value: 9, loadKg: 5, done: true };
+  b.bodyweight.rounds[0][2] = { id: 'ringrow', value: 11, loadKg: 0, done: true };
+  st = withSessions(st, [a, b]);
+  const nextA = L.newSession(st, T0 + 2 * L.DAY, { type: 'A' });
+  eq(nextA.bodyweight.rounds[0][0].value, 8, 'la A riprende dall\'ultima A, non dalla B');
+  const nextB = L.newSession(st, T0 + 3 * L.DAY, { type: 'B' });
+  eq([nextB.bodyweight.rounds[0][0].value, nextB.bodyweight.rounds[0][0].loadKg], [9, 5]);
+  eq(nextB.bodyweight.rounds[0][2].value, 11);
+});
+
+test('workout: storico, riepilogo e CSV riconoscono gli esercizi della B', () => {
+  let st = L.initialState(T0);
+  const b = L.newSession(st, T0, { type: 'B' });
+  b.bodyweight.rounds.forEach(r => { r[2] = { ...r[2], value: 10, done: true }; });
+  st = withSessions(st, [b]);
+  eq(L.bwTotal(b, 'ringrow'), 30);
+  eq(L.bwExercisesOf(b).map(e => e.id), ['dips', 'abroller', 'ringrow', 'squat']);
+  eq(L.bwExercisesOf({ type: 'U', bodyweight: { rounds: [] } }).map(e => e.id)[0], 'pullup', 'sessione vuota');
+  const lines = L.toCSV(st).split('\n').filter(l => l.includes('corpo libero'));
+  eq(lines.length, 3);
+  ok(lines[0].includes(',corpo libero,Rematore inverso agli anelli,1,10,rip,'), lines[0]);
 });
 
 // ============================ OBIETTIVI BOULDER ============================

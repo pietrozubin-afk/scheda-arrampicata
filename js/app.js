@@ -708,7 +708,7 @@ function viewBoulderVolume() {
 function viewBw(st) {
   const e = run.session.bodyweight.rounds[st.round][st.exIndex];
   // L'esercizio si ricava dall'id salvato: una sessione rimasta in corso col vecchio ordine resta coerente
-  const ex = L.bwExercise(e.id) || L.BW_EXERCISES[st.exIndex];
+  const ex = L.bwExercise(e.id) || L.bwExercisesFor(run.session.type)[st.exIndex];
   const isTime = ex.unit === 's';
   const stopwatch = isTime ? `<div class="stopwatch">
       ${run.hollow
@@ -724,9 +724,10 @@ function viewBw(st) {
         <button data-act="bwLoad" data-d="1">+</button>
       </div>
     </div>` : '';
-  return `<div class="rep-label center">Giro ${st.round + 1}/${state.settings.bwRounds} · esercizio ${st.exIndex + 1}/${L.BW_EXERCISES.length}</div>
+  return `<div class="rep-label center">Giro ${st.round + 1}/${state.settings.bwRounds} · esercizio ${st.exIndex + 1}/${run.session.bodyweight.rounds[st.round].length}</div>
     <h1 class="step-title">${esc(ex.name)}</h1>
     <p class="muted center">Obiettivo ${ex.min}–${ex.max} ${ex.unit}</p>
+    ${ex.tip ? `<div class="note">${esc(ex.tip)}</div>` : ''}
     ${stopwatch}
     <div class="stepper huge">
       <button data-act="bwVal" data-d="-1">−</button>
@@ -738,7 +739,7 @@ function viewBw(st) {
 }
 
 function viewBwRest(st) {
-  const nextEx = L.bwExercise(run.session.bodyweight.rounds[st.round + 1]?.[0]?.id) || L.BW_EXERCISES[0];
+  const nextEx = L.bwExercise(run.session.bodyweight.rounds[st.round + 1]?.[0]?.id) || L.bwExercisesFor(run.session.type)[0];
   return `<div class="center-block">
     <div class="rest-label">Recupero tra i giri</div>
     ${clockHtml('xl')}
@@ -801,7 +802,7 @@ function sessionSummaryHtml(s) {
   if (s.boulder?.notes) parts.push(`<p class="notes">${esc(s.boulder.notes)}</p>`);
   const rounds = s.bodyweight?.rounds || [];
   parts.push(`<table class="bw-table"><tr><th></th>${rounds.map((_, i) => `<th>G${i + 1}</th>`).join('')}</tr>
-    ${L.BW_EXERCISES.map(ex => `<tr><td>${esc(ex.name)}</td>${rounds.map(r => {
+    ${L.bwExercisesOf(s).map(ex => `<tr><td>${esc(ex.name)}</td>${rounds.map(r => {
       const e = r.find(x => x.id === ex.id); // per id: vale anche per le sessioni col vecchio ordine
       return `<td>${e?.done ? `${e.value}${e.loadKg ? `<small>${e.loadKg > 0 ? '+' : ''}${e.loadKg}kg</small>` : ''}` : '—'}</td>`;
     }).join('')}</tr>`).join('')}</table>`);
@@ -889,7 +890,7 @@ function viewHome() {
       <div><h1>Scheda arrampicata</h1>
       <p class="muted">${last ? `Ultima: ${fmtDate(last.date)} · ${esc((L.SESSION_TYPES[last.type] || L.SESSION_TYPES.U).short)}` : 'Nessuna sessione ancora'}</p></div>
     </header>`;
-  const common = `<p class="muted small center">Per entrambe: riscaldamento ${s.warmupMin} min · corpo libero ${s.bwRounds} giri</p>`;
+  const common = `<p class="muted small center">Per entrambe: riscaldamento ${s.warmupMin} min · workout finale ${s.bwRounds} giri</p>`;
 
   // Settimana di scarico: una sola sessione possibile, niente scelta A/B.
   if (dl.active) {
@@ -915,10 +916,12 @@ function viewHome() {
     ${choice('A', 'Limite', [
       `Max Hangs ${s.hangRepsA}×${s.hangSec}s · ${s.edgeMm} mm · ${esc(L.fmtKg(s.addedKg))}`,
       `Boulder al limite ${s.boulderAMin} min · 2 progetti liv. ${s.projectLevel} (max ${s.projectMax})`,
+      `Workout: trazioni · hollow body · piegamenti · affondi`,
     ])}
     ${choice('B', 'Volume', [
       `Repeaters ${s.repSets}×${s.repReps} (${s.repOnSec}/${s.repOffSec} s) · ${s.repEdgeMm} mm · ${esc(L.fmtKg(s.repAddedKg))}`,
       `Boulder a volume ${s.boulderBMin} min · ${s.volumeTarget} blocchi liv. ${s.volumeLevel}`,
+      `Workout: dips · ab roller · rematore anelli · squat`,
     ])}
     ${common}
   </div>`;
@@ -979,6 +982,10 @@ function viewHistory() {
       chips.push(`<span class="badge">blocchi ${v.sent}/${v.total}</span>`);
     }
     if (pull != null) chips.push(`<span class="badge">trazioni ${pull}</span>`);
+    const row = L.bwTotal(s, 'ringrow');
+    if (row != null) chips.push(`<span class="badge">rematore ${row}</span>`);
+    const dips = L.bwTotal(s, 'dips');
+    if (dips != null) chips.push(`<span class="badge">dips ${dips}</span>`);
     return `<button class="hist-item t${s.type}" data-act="detail" data-id="${esc(s.id)}">
       <div class="hist-date">${fmtDate(s.date)} <small>${fmtTime(s.date)}</small></div>
       <div class="chips-row">${chips.join('')}</div></button>`;

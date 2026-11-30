@@ -75,6 +75,7 @@ export function defaultSettings() {
 // "unit" indica se si registrano ripetizioni o secondi. Le sessioni salvate
 // identificano gli esercizi per "id", quindi l'ordine si può cambiare senza
 // rovinare lo storico.
+// Workout della Sessione A, della settimana di scarico e delle sessioni non classificate.
 export const BW_EXERCISES = [
   { id: 'pullup', name: 'Trazioni', unit: 'rip', min: 5, max: 8, loadable: true },
   { id: 'hollow', name: 'Addominali (hollow body)', unit: 's', min: 20, max: 30, loadable: false },
@@ -82,9 +83,35 @@ export const BW_EXERCISES = [
   { id: 'lunge', name: 'Affondi laterali', unit: 'rip/lato', min: 8, max: 10, loadable: true },
 ];
 
+// Workout della Sessione B: spinta, core, tirata orizzontale, gambe.
+// Stessi 3 giri e stesso recupero della A, quindi stessi tempi; ripetizioni
+// pensate per lasciare 1–2 ripetizioni di margine a fine boulder.
+export const BW_EXERCISES_B = [
+  { id: 'dips', name: 'Dips alle parallele (o al box)', unit: 'rip', min: 6, max: 10, loadable: true,
+    tip: 'Scendi fino a gomiti a 90°, spalle basse e lontane dalle orecchie. Se non arrivi a 6, fai i dips al box.' },
+  { id: 'abroller', name: 'Ab roller', unit: 'rip', min: 6, max: 10, loadable: false,
+    tip: 'Dalle ginocchia. Allunga solo finché la schiena resta dritta, senza inarcare la zona lombare.' },
+  { id: 'ringrow', name: 'Rematore inverso agli anelli', unit: 'rip', min: 8, max: 12, loadable: true,
+    tip: 'Corpo rigido come una tavola, petto agli anelli, scapole indietro. Più sei orizzontale, più è difficile.' },
+  { id: 'squat', name: 'Squat', unit: 'rip', min: 12, max: 15, loadable: true,
+    tip: 'Lento e controllato, almeno fino a cosce parallele. Aggiungi carico solo se 15 ripetizioni sono facili.' },
+];
+
+// Esercizi del workout finale per tipo di sessione.
+export function bwExercisesFor(type) {
+  return type === 'B' ? BW_EXERCISES_B : BW_EXERCISES;
+}
+
 // Esercizio a partire dall'id (le sessioni vecchie hanno un altro ordine).
 export function bwExercise(id) {
-  return BW_EXERCISES.find(x => x.id === id);
+  return BW_EXERCISES.find(x => x.id === id) || BW_EXERCISES_B.find(x => x.id === id);
+}
+
+// Esercizi presenti in una sessione salvata, nell'ordine del suo primo giro.
+export function bwExercisesOf(session) {
+  const round = session?.bodyweight?.rounds?.[0];
+  if (!round?.length) return bwExercisesFor(session?.type);
+  return round.map(e => bwExercise(e.id)).filter(Boolean);
 }
 
 export const WARMUP_MOBILITY = ['Mobilità spalle', 'Mobilità polsi e dita'];
@@ -370,7 +397,7 @@ export function buildSteps(settings, opts = {}) {
   steps.push({ kind: 'boulder', mode: boulderMode(type), durationMs: boulderMinFor(s, type) * MIN, auto: false });
 
   for (let round = 0; round < s.bwRounds; round++) {
-    BW_EXERCISES.forEach((ex, i) => steps.push({ kind: 'bw', round, exIndex: i }));
+    bwExercisesFor(type).forEach((ex, i) => steps.push({ kind: 'bw', round, exIndex: i }));
     if (round < s.bwRounds - 1) {
       steps.push({ kind: 'bwRest', round, durationMs: s.bwRoundRestSec * SEC, auto: true });
     }
@@ -416,7 +443,8 @@ export function newSession(state, now, opts = {}) {
   // L'RPE si precompila dall'ultima sessione fatta con lo stesso metodo.
   const prevHang = lastSession(state, x => hangProtocol(x) === protocol && !x.hang.skipped &&
     (protocol === 'repeaters' ? x.hang.sets?.length : x.hang.reps?.length));
-  const prevBw = lastSession(state, x => x.bodyweight && x.bodyweight.rounds.length);
+  // Ultima sessione in cui è stato fatto un certo esercizio (A e B hanno esercizi diversi).
+  const prevBwFor = id => lastSession(state, x => x.bodyweight?.rounds?.some(r => r.some(e => e.id === id)));
 
   let hang = null;
   if (protocol === 'max') {
@@ -444,9 +472,10 @@ export function newSession(state, now, opts = {}) {
 
   const rounds = [];
   for (let r = 0; r < s.bwRounds; r++) {
-    rounds.push(BW_EXERCISES.map(ex => {
-      // Precompila con lo stesso giro della sessione precedente (o con l'ultimo giro disponibile).
-      const prevRounds = prevBw?.bodyweight.rounds || [];
+    rounds.push(bwExercisesFor(type).map(ex => {
+      // Precompila con lo stesso giro dell'ultima sessione con questo esercizio
+      // (o con l'ultimo giro disponibile).
+      const prevRounds = prevBwFor(ex.id)?.bodyweight.rounds || [];
       const prevRound = prevRounds[r] || prevRounds[prevRounds.length - 1];
       const prev = prevRound?.find(e => e.id === ex.id);
       return { id: ex.id, value: prev?.value ?? ex.min, loadKg: prev?.loadKg ?? 0, done: false };
@@ -843,7 +872,7 @@ export function toCSV(state) {
     (s.bodyweight?.rounds || []).forEach((round, ri) => {
       round.forEach(e => {
         if (!e.done) return;
-        const ex = BW_EXERCISES.find(x => x.id === e.id);
+        const ex = bwExercise(e.id);
         r0('corpo libero', ex?.name ?? e.id, ri + 1, e.value, ex?.unit ?? '', e.loadKg || '', '', '', '');
       });
     });
